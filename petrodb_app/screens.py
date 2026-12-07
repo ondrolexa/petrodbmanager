@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import math
 from typing import TYPE_CHECKING
 
 from textual.containers import Horizontal, Vertical
@@ -207,6 +209,9 @@ class SampleListScreen(Screen):
         self.query_one("#sample-table", DataTable).add_columns(
             "ID", "Name", "Description"
         )
+
+    def on_screen_resume(self) -> None:
+        # also runs when first shown, and on return from the sample screen
         self._load()
 
     def _load(self) -> None:
@@ -220,9 +225,11 @@ class SampleListScreen(Screen):
                 status.update(f"Error: {e}")
                 return
             table = self.query_one("#sample-table", DataTable)
+            row = table.cursor_row
             table.clear()
             for s in items:
                 table.add_row(str(s["id"]), s["name"], s.get("description") or "")
+            table.move_cursor(row=row)
             status.update(f"Loaded {len(items)} sample(s)")
 
         self.app.call_later(_fetch)
@@ -356,7 +363,12 @@ class SampleFormScreen(ModalScreen[tuple[str, str] | None]):
         yield Vertical(
             Label(title, id="form-title"),
             Vertical(
-                Input(value=self._name, placeholder="Sample name", id="fname"),
+                Input(
+                    value=self._name,
+                    placeholder="Sample name",
+                    id="fname",
+                    max_length=32,
+                ),
                 Input(
                     value=self._description,
                     placeholder="Description (optional)",
@@ -627,15 +639,38 @@ def _parse_values(text: str) -> dict:
             if len(parts) != 2:
                 continue
             k, v = parts
+        if len(v) > 1 and v.startswith('"') and v.endswith('"'):
+            try:
+                v = json.loads(v)
+            except ValueError:
+                pass
         try:
-            d[k] = float(v)
+            number = float(v)
         except ValueError:
             d[k] = v
+        else:
+            # the server converts these to floats it cannot return as JSON
+            if not math.isfinite(number):
+                raise ValueError(f"{k}: nan and inf are not allowed")
+            d[k] = number
     return d
 
 
-def _format_values(d: dict) -> str:
-    return "\n".join(f"{k} = {v}" for k, v in d.items())
+def _format_value(v: object) -> str:
+    """Quote text that would not survive the line based editor."""
+    if isinstance(v, str) and (
+        v != v.strip() or v.startswith('"') or len(v.splitlines()) > 1
+    ):
+        quoted = json.dumps(v, ensure_ascii=False)
+        # json leaves these line breaks as they are
+        for char in "\x85\u2028\u2029":
+            quoted = quoted.replace(char, f"\\u{ord(char):04x}")
+        return quoted
+    return str(v)
+
+
+def _format_values(values: dict) -> str:
+    return "\n".join(f"{k} = {_format_value(v)}" for k, v in values.items())
 
 
 class SpotListScreen(_EntityListScreen):
@@ -948,8 +983,6 @@ class ProfileListScreen(_EntityListScreen):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "open-btn":
             self._open()
-        else:
-            super().on_button_pressed(event)
 
     def _open(self) -> None:
         sel = self._selected()
@@ -1250,7 +1283,15 @@ class EntityFormScreen(ModalScreen[dict | None]):
         for fid, flabel, ftype, freq in self._fields:
             val = str(self._initial.get(fid, ""))
             placeholder = f"{flabel}" + (" (required)" if freq else " (optional)")
-            children.append(Input(value=val, placeholder=placeholder, id=f"ef-{fid}"))
+            max_length = 32 if fid == "label" else 0
+            children.append(
+                Input(
+                    value=val,
+                    placeholder=placeholder,
+                    id=f"ef-{fid}",
+                    max_length=max_length,
+                )
+            )
 
         if self._has_values:
             children.append(
@@ -1308,7 +1349,11 @@ class EntityFormScreen(ModalScreen[dict | None]):
 
         if self._has_values:
             text = self.query_one("#ef-__values__", TextArea).text
-            result["__values__"] = _parse_values(text) if text.strip() else {}
+            try:
+                result["__values__"] = _parse_values(text)
+            except ValueError as e:
+                self.query_one("#form-error", Label).update(str(e))
+                return
 
         self.dismiss(result)
 

@@ -11,7 +11,7 @@ Textual-based client for the PetroDB REST API. Provides a terminal interface for
 
 ```bash
 git clone <repo>
-cd aitest
+cd petrodbmanager
 uv sync
 ```
 
@@ -44,25 +44,36 @@ Note: The PETRODB_API environment variable must be set to your PetroDB instance 
 | **Profiles** | CRUD profiles (label, mineral); Open to see profile spots |
 | **Profile Spots** | CRUD profile spots (index, values dict) |
 
+### Editing values
+
+Values are edited one `key = value` per line. Text with line breaks, surrounding
+spaces or a leading quote is shown as a quoted string, e.g. `note = "first\nsecond"`.
+`nan` and `inf` are rejected.
+
 ## API Endpoints Used
 
 - `POST /token` — authentication
 - `GET /api/projects/` — list projects
-- `GET/POST /api/samples/{project_id}` — list/create samples
+- `GET /api/samples/{project_id}` — list samples
+- `POST /api/sample/{project_id}` — create sample
 - `GET/PUT/DELETE /api/sample/{project_id}/{sample_id}` — get/update/delete sample
-- `GET/POST /api/spots/{project_id}/{sample_id}` — list/create spots
+- `GET /api/spots/{project_id}/{sample_id}` — list spots
+- `POST /api/spot/{project_id}/{sample_id}` — create spot
 - `GET/PUT/DELETE /api/spot/{project_id}/{sample_id}/{spot_id}` — get/update/delete spot
-- `GET/POST /api/areas/{project_id}/{sample_id}` — list/create areas
+- `GET /api/areas/{project_id}/{sample_id}` — list areas
+- `POST /api/area/{project_id}/{sample_id}` — create area
 - `GET/PUT/DELETE /api/area/{project_id}/{sample_id}/{area_id}` — get/update/delete area
-- `GET/POST /api/profiles/{project_id}/{sample_id}` — list/create profiles
+- `GET /api/profiles/{project_id}/{sample_id}` — list profiles
+- `POST /api/profile/{project_id}/{sample_id}` — create profile
 - `GET/PUT/DELETE /api/profile/{project_id}/{sample_id}/{profile_id}` — get/update/delete profile
-- `GET/POST /api/profilespots/{project_id}/{sample_id}/{profile_id}` — list/create profile spots
+- `GET /api/profilespots/{project_id}/{sample_id}/{profile_id}` — list profile spots
+- `POST /api/profilespot/{project_id}/{sample_id}/{profile_id}` — create profile spot
 - `GET/PUT/DELETE /api/profilespot/{project_id}/{sample_id}/{profile_id}/{spot_id}` — get/update/delete profile spot
 
 ## Project Structure
 
 ```
-petrodb_tui/
+petrodb_app/
   __init__.py
   __main__.py     # Entry point
   api.py          # Async HTTP client (httpx)
